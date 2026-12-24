@@ -56,7 +56,7 @@ import com.svwb.cardlist.data.Card
 import com.svwb.cardlist.data.Lang
 
 @Composable
-fun CardListScreen(vm: CardViewModel) {
+fun CardListScreen(vm: CardViewModel, game: Game, onSelectGame: (Game) -> Unit) {
     val strings = vm.strings
     val data = vm.data
     val snackbar = remember { SnackbarHostState() }
@@ -99,10 +99,11 @@ fun CardListScreen(vm: CardViewModel) {
                             }
                         }
                     }
+                    GameSwitcher(game, onSelectGame, Modifier.padding(top = 4.dp))
                     OutlinedTextField(
                         value = vm.query,
                         onValueChange = { vm.query = it },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         singleLine = true,
                         placeholder = { Text(strings.searchHint) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },

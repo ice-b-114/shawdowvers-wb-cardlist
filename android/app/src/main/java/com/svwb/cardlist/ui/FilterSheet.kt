@@ -64,6 +64,22 @@ fun FilterSheet(
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Section(strings.secFormat) {
+                    listOf(
+                        FormatFilter.ALL to strings.formatAll,
+                        FormatFilter.ROTATION to strings.formatRotation,
+                        FormatFilter.UNLIMITED_ONLY to strings.formatUnlimited,
+                    ).forEach { (f, label) ->
+                        Chip(label, filters.format == f) { onChange(filters.copy(format = f)) }
+                    }
+                }
+                Section(strings.secRarity) {
+                    (1..4).forEach { r ->
+                        Chip(strings.rarityName(r), r in filters.rarities) {
+                            onChange(filters.copy(rarities = filters.rarities.toggle(r)))
+                        }
+                    }
+                }
                 Section(strings.secSet) {
                     data.setOrder.forEach { id ->
                         Chip(data.setNames[id] ?: id.toString(), id in filters.sets) {
@@ -90,22 +106,6 @@ fun FilterSheet(
                         Chip(strings.typeName(t), t in filters.types) {
                             onChange(filters.copy(types = filters.types.toggle(t)))
                         }
-                    }
-                }
-                Section(strings.secRarity) {
-                    (1..4).forEach { r ->
-                        Chip(strings.rarityName(r), r in filters.rarities) {
-                            onChange(filters.copy(rarities = filters.rarities.toggle(r)))
-                        }
-                    }
-                }
-                Section(strings.secFormat) {
-                    listOf(
-                        FormatFilter.ALL to strings.formatAll,
-                        FormatFilter.ROTATION to strings.formatRotation,
-                        FormatFilter.UNLIMITED_ONLY to strings.formatUnlimited,
-                    ).forEach { (f, label) ->
-                        Chip(label, filters.format == f) { onChange(filters.copy(format = f)) }
                     }
                 }
                 Spacer(Modifier.height(16.dp))

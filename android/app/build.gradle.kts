@@ -32,6 +32,9 @@ android {
     buildFeatures {
         compose = true
     }
+    androidResources {
+        noCompress += "webp"
+    }
 
     // 打包仓库根目录 data/ 下的卡表，作为首次启动 / 离线时的兜底数据
     sourceSets["main"].assets.srcDir(rootProject.projectDir.resolve("../data"))

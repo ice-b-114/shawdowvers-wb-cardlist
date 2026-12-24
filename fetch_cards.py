@@ -6,6 +6,7 @@
 仅依赖标准库。
 """
 import argparse
+import hashlib
 import json
 import sys
 import time
@@ -44,16 +45,22 @@ def fetch_page(lang: str, offset: int, retries: int = 4) -> dict:
     raise RuntimeError(f"lang={lang} offset={offset} 拉取失败: {last_err}")
 
 
-def merge_specific_effect(acc, value):
-    if isinstance(value, dict):
-        acc = acc if isinstance(acc, dict) else {}
-        acc.update(value)
-    elif isinstance(value, list):
-        acc = acc if isinstance(acc, list) else []
-        for v in value:
-            if v not in acc:
-                acc.append(v)
-    return acc
+def merge_specific_effect(acc: dict, value) -> None:
+    # 没有特殊效果的分页返回 []，不能因此重置前面分页的字典。
+    if value is None or value == []:
+        return
+    if not isinstance(value, dict):
+        raise ValueError(f"无法识别的特殊效果格式: {type(value).__name__}")
+    acc.update(value)
+
+
+def validate_effects(data: dict) -> None:
+    effects = data["specific_effect_card_info"]
+    missing = [(cid, eid) for cid, relation in data["cards"].items()
+               for eid in relation.get("specific_effect_card_ids") or []
+               if not (effects.get(str(eid), {}).get("skill_text") or "").strip()]
+    if missing:
+        raise ValueError(f"缺失特殊效果 {len(missing)} 条 (卡牌ID, 效果ID): {missing[:10]}")
 
 
 def fetch_language(lang: str, workers: int) -> dict:
@@ -70,7 +77,7 @@ def fetch_language(lang: str, workers: int) -> dict:
 
     merged = {k: {} for k in DICT_KEYS}
     merged["sort_card_id_list"] = []
-    merged["specific_effect_card_info"] = None
+    merged["specific_effect_card_info"] = {}
     merged["stats_list"] = first.get("stats_list")
 
     for page in [first] + rest:
@@ -79,8 +86,7 @@ def fetch_language(lang: str, workers: int) -> dict:
         for cid in page["sort_card_id_list"]:
             if cid not in merged["sort_card_id_list"]:
                 merged["sort_card_id_list"].append(cid)
-        merged["specific_effect_card_info"] = merge_specific_effect(
-            merged["specific_effect_card_info"], page.get("specific_effect_card_info"))
+        merge_specific_effect(merged["specific_effect_card_info"], page.get("specific_effect_card_info"))
 
     listed = len(merged["sort_card_id_list"])
     missing = [c for c in merged["sort_card_id_list"] if str(c) not in merged["card_details"]]
@@ -88,8 +94,38 @@ def fetch_language(lang: str, workers: int) -> dict:
         raise RuntimeError(f"lang={lang} 校验失败: count={total} 实际={listed} 缺详情={missing[:5]}")
 
     merged["count"] = total
+    validate_effects(merged)
     print(f"[{lang}] 完成: {listed} 张（含衍生卡详情共 {len(merged['card_details'])} 条）", flush=True)
     return merged
+
+
+def publish(out: Path, tables: dict) -> None:
+    # 版本按语言独立记录。只在卡表内容改变时更新 UTC Unix 秒，避免每日空提交。
+    manifest = out / "version.json"
+    versions = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else {}
+    now = int(time.time())
+    files = {}
+    for lang, data in tables.items():
+        payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode()
+        digest = hashlib.sha256(payload).hexdigest()
+        previous = versions.get(lang, {})
+        if previous.get("sha256") != digest:
+            if data["count"] < previous.get("count", 0):
+                raise ValueError(f"[{lang}] 卡牌数减少，取消发布")
+            if now <= previous.get("updated_at", 0):
+                raise ValueError(f"[{lang}] 更新时间未递增，请检查时钟后重试")
+            versions[lang] = {"count": data["count"], "updated_at": now, "sha256": digest}
+        files[out / f"cards_{lang}.json"] = payload
+
+    # 两种语言都通过校验后再写入，最后替换版本文件；单语言抓取保留其他语言的版本。
+    files[manifest] = json.dumps(versions, sort_keys=True, indent=2).encode()
+    for path, payload in files.items():
+        if path.exists() and path.read_bytes() == payload:
+            continue
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_bytes(payload)
+        tmp.replace(path)
+        print(f"已写入 {path} ({len(payload)} bytes)")
 
 
 def main() -> int:
@@ -106,13 +142,8 @@ def main() -> int:
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    for lang in args.langs:
-        data = fetch_language(lang, args.workers)
-        path = out / f"cards_{lang}.json"
-        path.write_text(
-            json.dumps(data, ensure_ascii=False, separators=(",", ":"), sort_keys=True),
-            encoding="utf-8", newline="\n")
-        print(f"[{lang}] 已写入 {path} ({path.stat().st_size // 1024} KB)")
+    tables = {lang: fetch_language(lang, args.workers) for lang in args.langs}
+    publish(out, tables)
     return 0
 
 

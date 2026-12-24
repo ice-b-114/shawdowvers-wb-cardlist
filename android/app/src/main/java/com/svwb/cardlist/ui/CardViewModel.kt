@@ -54,7 +54,7 @@ class CardViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("settings", 0)
 
     /** 两种语言的卡表同时驻留内存，切换语言只切换引用，不联网 */
-    private var store by mutableStateOf<Map<Lang, CardData>>(emptyMap())
+    private var store by mutableStateOf<Map<Lang, CardRepository.Table>>(emptyMap())
 
     var lang by mutableStateOf(Lang.from(prefs.getString("lang", null)))
         private set
@@ -66,7 +66,7 @@ class CardViewModel(app: Application) : AndroidViewModel(app) {
     var detailStack by mutableStateOf<List<Long>>(emptyList())
         private set
 
-    val data: CardData? get() = store[lang]
+    val data: CardData? get() = store[lang]?.data
     val strings: Strings get() = Strings(lang)
 
     private var job: Job? = null
@@ -89,12 +89,13 @@ class CardViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString("lang", target.code).apply()
     }
 
-    /** 仅在应用启动和点击刷新按钮时调用 */
-    fun refresh() = loadAll()
+    fun refresh() = loadAll(manual = true)
 
-    private fun loadAll() {
-        job?.cancel()
+    private fun loadAll(manual: Boolean = false) {
+        // 连点刷新不重复发请求，也不让两个任务同时写同一份缓存。
+        if (job?.isActive == true) return
         job = viewModelScope.launch {
+            val check = async { repo.fetchVersions() }
             if (data == null) loading = true
             for (l in Lang.entries) {
                 if (store[l] == null) {
@@ -103,21 +104,25 @@ class CardViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (data != null) loading = false
 
-            val results = Lang.entries.map { l -> async { l to repo.refresh(l) } }.awaitAll()
-            var source: String? = null
-            for ((l, r) in results) {
-                if (r != null) {
-                    store = store + (l to r.data)
-                    source = r.source
-                }
+            val versions = check.await()
+            val pending = versions.orEmpty().filter { (l, remote) ->
+                remote.shouldDownload(store[l]?.version)
             }
-            val s = strings
-            message = when {
-                source != null -> s.updatedFrom(source)
-                data != null -> s.offlineCache
-                else -> null
+            val results = pending.map { (l, remote) ->
+                async { l to repo.refresh(l, remote) }
+            }.awaitAll()
+            for ((l, result) in results) {
+                if (result != null) store = store + (l to result.table)
             }
             loading = false
+            val source = results.firstNotNullOfOrNull { it.second?.source }
+            message = when {
+                data == null -> null
+                versions == null || results.any { it.second == null } -> strings.offlineCache
+                source != null -> strings.updatedFrom(source)
+                manual -> strings.noUpdate
+                else -> null
+            }
         }
     }
 

@@ -19,7 +19,8 @@ class Strings(val lang: Lang) {
     val loadFailed = t("卡表加载失败，请检查网络后刷新", "卡表載入失敗，請檢查網路後重新整理")
     fun countText(n: Int) = t("共 $n 张", "共 $n 張")
     fun updatedFrom(source: String) = t("卡表已更新（来源：$source）", "卡表已更新（來源：$source）")
-    val offlineCache = t("无法连接服务器，使用本地卡表", "無法連線伺服器，使用本機卡表")
+    val offlineCache = t("卡表更新未完成，保留本地数据", "卡表更新未完成，保留本機資料")
+    val noUpdate = t("暂无可用更新", "暫無可用更新")
 
     val secSet = t("卡包", "卡包")
     val secClass = t("职业", "職業")
@@ -65,7 +66,13 @@ class Strings(val lang: Lang) {
     val detailEvo = t("进化后", "進化後")
     val detailFlavour = t("背景故事", "背景故事")
     val detailRelated = t("相关卡牌（含衍生卡）", "相關卡片（含衍生卡）")
-    val detailSpecific = t("特殊效果", "特殊效果")
+    fun detailSpecific(type: Int, cost: Int): String = when (type) {
+        1 -> t("纹章", "紋章")
+        2 -> t("结晶", "結晶") + "：[$cost]"
+        3 -> "激奏：[$cost]"
+        4 -> "信仰"
+        else -> "特殊效果" + if (cost > 0) "：[$cost]" else ""
+    }
     val detailFormat = t("使用范围", "使用範圍")
     val detailCv = "CV"
     val detailIllustrator = t("插画", "插畫")

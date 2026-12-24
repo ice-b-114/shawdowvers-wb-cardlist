@@ -162,16 +162,9 @@ fun DetailScreen(
             if (evo != null && evo.skillText.isNotBlank() && evo.skillText != card.skillText) {
                 Block(strings.detailEvo) { SkillText(evo.skillText) }
             }
-            if (card.effects.isNotEmpty()) {
-                Block(strings.detailSpecific) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        card.effects.forEach { e ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("[${e.cost}]", style = MaterialTheme.typography.labelLarge)
-                                SkillText(e.skillText)
-                            }
-                        }
-                    }
+            card.effects.forEach { effect ->
+                Block(strings.detailSpecific(effect.type, effect.cost)) {
+                    SkillText(effect.skillText)
                 }
             }
             val flavour = when {

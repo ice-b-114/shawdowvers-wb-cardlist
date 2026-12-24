@@ -10,3 +10,7 @@ android/local.properties
 android/.kotlin/
 *.iml
 *.apk
+
+# 一代资源处理脚本、快照及离线卡图只留在本地
+/sv1data/
+/android/app/src/main/assets/sv1/img/

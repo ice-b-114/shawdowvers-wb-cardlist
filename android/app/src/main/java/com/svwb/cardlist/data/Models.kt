@@ -19,6 +19,7 @@ data class Evo(
 
 data class SpecificEffect(
     val id: Long,
+    val type: Int,
     val cost: Int,
     val skillText: String,
 )
@@ -62,6 +63,7 @@ data class Card(
 
 class CardData(
     val lang: Lang,
+    val count: Int,
     val byId: Map<Long, Card>,
     /** 官方顺序，已剔除 token */
     val cards: List<Card>,
@@ -118,7 +120,12 @@ class CardData(
                 val related = rel?.optJSONArray("related_card_ids").toLongList().filter { it != id }
                 val effects = rel?.optJSONArray("specific_effect_card_ids").toLongList().mapNotNull { eid ->
                     effectObj?.optJSONObject(eid.toString())?.let {
-                        SpecificEffect(eid, it.optInt("cost"), it.optString("skill_text"))
+                        SpecificEffect(
+                            id = eid,
+                            type = it.optInt("specific_effect_type"),
+                            cost = it.optInt("cost"),
+                            skillText = it.optString("skill_text"),
+                        )
                     }
                 }
 
@@ -153,10 +160,12 @@ class CardData(
             }
 
             val order = root.getJSONArray("sort_card_id_list").toLongList()
-            val cards = order.mapNotNull { byId[it] }.filter { !it.isToken }
+            require(order.isNotEmpty() && order.size == root.getInt("count") && order.toSet().size == order.size)
+            val cards = order.map { byId.getValue(it) }.filter { !it.isToken }
 
             return CardData(
                 lang = lang,
+                count = order.size,
                 byId = byId,
                 cards = cards,
                 setNames = root.optJSONObject("card_set_names").toIntStringMap(),
